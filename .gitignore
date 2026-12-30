@@ -1,0 +1,32 @@
+# Raw sensor datasets (keep directory skeleton via .gitkeep only)
+data/bags/*
+!data/bags/.gitkeep
+data/chessboard_images/*
+!data/chessboard_images/.gitkeep
+*.bag
+*.bmp
+*.mov
+*.MOV
+*.mp4
+*.MP4
+*.avi
+*.mkv
+*.rar
+*.zip
+*.7z
+
+# Local private baseline / reference files
+experiment_baseline*.json
+
+# Python cache & virtual environments
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+
+# Runtime lock & OS files
+.publish.lock
+*.tmp
+.DS_Store
+Thumbs.db

@@ -1,0 +1,12 @@
+{
+  "images_dir": "../data/chessboard_images",
+  "sample_interval_s": 0.5,
+  "board_cols": 11,
+  "board_rows": 8,
+  "square_size_mm": 15,
+  "output_dir": "../outputs/内参标定结果/输出结果",
+  "distortion_model": "rational8",
+  "max_edge_width_px": null,
+  "min_view_distance": 0.012,
+  "max_views": 30
+}
