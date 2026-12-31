@@ -11,6 +11,12 @@ ROOT = Path(__file__).resolve().parents[2]
 TARGET = ROOT / "outputs" / "内外参联合标定结果" / "calibration_result.json"
 CAM = "T_camera_optical_from_em4"
 LID = "T_em4_from_lark2"
+RAD = "T_em4_from_altos_v4"
+FRAME_BY_KEY = {
+    CAM: "camera_optical",
+    LID: "lark2",
+    RAD: "altos_v4",
+}
 
 
 def read(path):
@@ -57,18 +63,20 @@ def fuse(rows, key):
         if key in row and not row.get("status", "").startswith("review"):
             groups[name].append(np.array(row[key]))
     poses = {n:mean(v) for n,v in groups.items() if v}
+    angle_tol, shift_tol = (0.80, 0.28) if key == RAD else (0.25, 0.08)
     choices = []
     for p in poses.values():
         near, cost = [], 0.
         for n,q in poses.items():
-            angle = np.degrees(Rotation.from_matrix(p[:3,:3] @ q[:3,:3].T).magnitude()) / .25
-            shift = np.linalg.norm(p[:3,3]-q[:3,3]) / .08
+            angle = np.degrees(Rotation.from_matrix(p[:3,:3] @ q[:3,:3].T).magnitude()) / angle_tol
+            shift = np.linalg.norm(p[:3,3]-q[:3,3]) / shift_tol
             if max(angle,shift) <= 1:
                 near.append(n)
                 cost += angle**2 + shift**2
         choices.append((-len(near),cost,near))
     keep = min(choices,key=lambda v:v[:2])[2] if choices else []
-    if 2*len(keep) <= len(groups):
+    min_required = len(poses) if key == RAD else len(groups)
+    if 2*len(keep) <= min_required:
         raise ValueError("No majority for " + key + ". Previous export retained.")
     return mean([poses[n] for n in keep]), keep
 
@@ -111,15 +119,18 @@ def _publish(intrinsic, rows, key, used, locked, fresh, expected_id):
     poses["em4"] = np.eye(4)
     if locked:
         data = read(locked)
-        for k,n in [(CAM,"camera_optical"),(LID,"lark2")]:
+        for k, n in [(CAM, "camera_optical"), (LID, "lark2"), (RAD, "altos_v4")]:
+            if k not in data:
+                continue
             m = np.array(data[k]["matrix"])
             poses[n] = np.linalg.inv(m) if k==CAM else m
             meta[k] = dict(source=os.path.relpath(locked, ROOT), kept=data[k]["kept"],
                            modified=datetime.fromtimestamp(locked.stat().st_mtime).astimezone().isoformat())
-        meta[CAM]["intrinsics_used"] = read(locked.with_name("camera.json"))
+        if CAM in data and locked.with_name("camera.json").exists():
+            meta[CAM]["intrinsics_used"] = read(locked.with_name("camera.json"))
     if rows is not None:
         m, keep = fuse(rows,key)
-        poses["camera_optical" if key==CAM else "lark2"] = np.linalg.inv(m) if key==CAM else m
+        poses[FRAME_BY_KEY[key]] = np.linalg.inv(m) if key==CAM else m
         meta[key] = dict(bags=[r["bag"] for r in rows], kept=keep, modified=now.isoformat())
         if key==CAM:
             meta[key]["intrinsics_used"] = {k:used[k] for k in ("image_size_roi","K_ROI","D","D_order")}
@@ -137,7 +148,7 @@ def _publish(intrinsic, rows, key, used, locked, fresh, expected_id):
     if expected_id is not None and meta[CAM]["intrinsics_used"] != camera:
         raise ValueError("汇总内参被修改，停止合并。")
     status = "intrinsics_only" if len(poses)==1 else "partial"
-    if CAM in meta and LID in meta:
+    if CAM in meta and LID in meta and RAD in meta:
         status = "complete" if meta["camera_intrinsics_match_extrinsic_fit"] else "intrinsics_mismatch"
     doc = dict(calibration_status=status, baseline_id=tag, prepared_date=now.date().isoformat(),
                external_direction_confirmed_by_supplier=False, direction_status="Local calibration; directions defined by solvers",

@@ -12,7 +12,7 @@ if errorlevel 1 (
     exit /b 1
 )
 
-REM ========== 2. 依次运行相机-激光雷达与双激光雷达外参标定 ==========
+REM ========== 2. 依次运行相机-激光、双激光与毫米波-激光外参标定 ==========
 echo ========== 1. 运行 EM4 - 相机外参标定（使用自标定内参） ==========
 "%PY%" -B -u "src\extrinsic\lidar_camera\calibrate.py" %*
 set "RC=%ERRORLEVEL%"
@@ -25,8 +25,14 @@ set "RC=%ERRORLEVEL%"
 if not "%RC%"=="0" goto :fail
 
 echo.
-echo ========== 3. 汇总双激光雷达多站点评测 ==========
+echo ========== 3. 汇总双激光雷达七包评测 ==========
 "%PY%" -B -u "src\extrinsic\lidar_lidar\benchmark.py"
+set "RC=%ERRORLEVEL%"
+if not "%RC%"=="0" goto :fail
+
+echo.
+echo ========== 4. 运行 ALTOS_V4 - EM4 毫米波与激光雷达外参标定 ==========
+"%PY%" -B -u "src\extrinsic\radar_lidar\calibrate.py" %*
 set "RC=%ERRORLEVEL%"
 if not "%RC%"=="0" goto :fail
 
